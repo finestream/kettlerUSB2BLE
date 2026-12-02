@@ -348,14 +348,15 @@ To add new GATT characteristics with push notifications:
 
 ### Testing Changes
 
-```bash
-# Run directly to see all output
-python3 server.py
+Run the same steps as the `test` check (Python 3.13):
 
-# Or with more debug logging
-export PYTHONUNBUFFERED=1
-python3 server.py
+```bash
+python -m py_compile *.py
+pip install -r requirements.txt
+python -c "import bike_state, kettler_usb"
 ```
+
+`kettler_ble` and `server` need BlueZ over D-Bus, so the check does not import them.
 
 ## Known Limitations
 
