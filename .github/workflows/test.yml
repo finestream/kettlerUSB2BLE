@@ -1,0 +1,38 @@
+name: Test
+
+# The required check `test` (ruleset "main (agents)").
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Python of Raspberry Pi OS (Trixie), where it runs.
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Compile
+        run: python -m py_compile *.py
+
+      - name: Install the dependencies
+        run: pip install -r requirements.txt
+
+      # kettler_ble and server need BlueZ over D-Bus, which a runner lacks.
+      - name: Import the modules that need no hardware
+        run: python -c "import bike_state, kettler_usb"
