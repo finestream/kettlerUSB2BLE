@@ -36,3 +36,9 @@ jobs:
       # kettler_ble and server need BlueZ over D-Bus, which a runner lacks.
       - name: Import the modules that need no hardware
         run: python -c "import bike_state, kettler_usb"
+
+      # The probe's decoder and log analysis need no Bluetooth.
+      - name: Test the BLE shifter probe
+        run: |
+          python -m py_compile tools/*.py
+          python -m unittest tools/test_bc2_probe.py

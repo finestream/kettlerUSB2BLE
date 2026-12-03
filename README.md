@@ -358,6 +358,29 @@ python -c "import bike_state, kettler_usb"
 
 `kettler_ble` and `server` need BlueZ over D-Bus, so the check does not import them.
 
+The check also runs the tests of the shifter probe:
+
+```bash
+python -m unittest tools/test_bc2_probe.py
+```
+
+### BLE Shifter Probe
+
+`tools/bc2_probe.py` reads a CYCPLUS BC2 shifter over BLE while the bridge is running, without touching the bridge. It is the tool behind the findings in #10. It uses the same BlueZ D-Bus stack as the bridge, needs nothing extra, and runs as the bridge's user (member of `bluetooth`), not root.
+
+```bash
+# scan, connect, log every packet as one JSON line (Ctrl+C or SIGTERM to stop)
+python3 tools/bc2_probe.py run --log ~/bc2.jsonl
+
+# summary: disconnects, reconnect time, packet format, long press, load
+python3 tools/bc2_probe.py analyze ~/bc2.jsonl
+
+# decode packets without Bluetooth
+python3 tools/bc2_probe.py run --dry-decode FEEFFFEE02060103050464000077
+```
+
+Wake the shifter with a lever press before starting. The probe reconnects by itself after the shifter sleeps, and every 30 s it logs both BLE links and the CPU and memory of the probe, the bridge and `bluetoothd`.
+
 ## Known Limitations
 
 - **Single BLE connection** - One fitness app at a time (standard for most trainers)
