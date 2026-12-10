@@ -11,7 +11,7 @@ Bridge your classic Kettler exercise bike to modern Bluetooth-enabled fitness ap
 - **ERG Mode** - Target power control
 - **SIM Mode** - Physics-based resistance with wind speed, grade, rolling resistance
 - **Web Dashboard** - Real-time monitoring at `http://your-pi-ip:3000`
-- **GPIO Buttons** - Hardware gear shift controls (optional)
+- **Virtual gears** - Bike profiles (chainrings, cassette, wheel), shifted by a CYCPLUS BC2 BLE shifter or the dashboard
 - **Native BlueZ GATT** - Proper D-Bus implementation for latest Raspberry Pi OS
 - **Python 3** - Clean, maintainable codebase
 
@@ -209,11 +209,52 @@ Features:
 4. App should recognize it as FTMS bike with power meter
 5. Start workout!
 
-### Hardware Buttons (Optional)
+### Virtual gears
 
-If you solder GPIO buttons:
-- **GPIO 7** = Gear Down
-- **GPIO 11** = Gear Up
+The bridge simulates a drivetrain. In SIM mode the gear sets the resistance; in ERG mode the
+gear state is kept and shown but the power the app asks for stands (the ±20 W buttons stay).
+
+**Physics (SIM).** Virtual speed `v = cadence/60 × chainring/cog × wheel circumference`.
+Power is the road load at that speed: rolling resistance (`crr`), slope (`grade`) and air drag
+(`cw × (v + wind)²`, wind > 0 = headwind), all from the simulation parameters the app sends,
+plus `total_mass_kg` from the config. The result is clamped to the trainer's range (50–600 W)
+and sent as target power. It is recomputed at once on every shift and on every new simulation
+parameter, not only on the next USB reading.
+
+**Profiles.** `kettler.toml` (or the file named by `KETTLER_CONFIG`; `.json` works too) holds
+one `[[profile]]` per bike: `name`, `chainrings` (1 to 3, teeth), `cassette` (teeth),
+`wheel_circumference_mm`, `start_gear` (1 = easiest) and a `[profile.shift]` table. It ships
+with a road 2×, a gravel 1× and a 3×. `active_profile` picks the one used at start; the
+dashboard drop-down switches it while running (the gear returns to the start gear; the
+choice is not written back to the file). Edit the file and restart the service to change profiles.
+
+**Shift modes** (`[profile.shift] mode`):
+
+| mode | + / − short press | long press |
+|---|---|---|
+| `long-press` | rear one cog harder / easier (on release) | front to the next bigger / smaller ring, no compensation. With one chainring: rear `multi_shift` cogs |
+| `synchro` | one step along a single gear sequence (at once) | repeats the step every `repeat_ms` until release |
+
+In `synchro` the sequence runs through the cassette on the small ring. At `shift_points` (the
+cog, in teeth, where the next + changes the front ring) the front changes by itself and the rear
+moves `compensation` cogs the other way, so the ratio step stays small. − walks the same
+sequence back. `long_press_ms` (default 600) is the press time that counts as long; the bridge
+measures it itself, the shifter's own "held" state comes after ~4.5 s and is ignored.
+
+**Using the shifter (CYCPLUS BC2).** Set `bc2_enabled = true` (and `bc2_address` to pick one
+shifter). The bridge starts `bc2_source.py` as a child process: it is a BLE *central* with its
+own loop, so it cannot disturb the GLib loop of the BLE peripheral. It reconnects by itself
+when the shifter sleeps; wake it with a lever press. + is harder, − is easier. A lost link
+releases any lever the bridge thought was down. The dashboard shows the link state and battery.
+Run it as the service's user (no root); it needs only BlueZ over D-Bus, like the bridge.
+
+**Dashboard.** Active profile (drop-down), chainring × cog (e.g. `50×17`), gear number, ratio,
+virtual speed, shift mode, shifter state and battery. In SIM mode the + Gear / − Gear buttons are
+levers with the same short/long press as the shifter.
+
+Lever events (`up`/`down` × `press`/`hold`/`release`) from any source reach the shift logic
+through `ShiftController.lever()` in `shift_control.py`; a GPIO source can be added later by
+calling it, without touching the shift logic.
 
 ## Architecture
 
@@ -320,6 +361,11 @@ python3 server.py  # Run directly to see errors
 ├── server.py                  # Main Flask app entry point
 ├── kettler_ble.py             # BlueZ GATT server (D-Bus native)
 ├── bike_state.py              # In-memory state machine
+├── drivetrain.py              # Profiles, gear sequences, physics
+├── shift_control.py           # Lever events -> shifts (press timing)
+├── bc2_source.py              # BLE shifter in its own process
+├── kettler.toml               # Bike profiles and settings
+├── tests/                     # Unit tests (no hardware)
 ├── kettler_usb.py             # PySerial communication with bike
 ├── requirements.txt           # Python dependencies
 ├── public/
@@ -364,6 +410,12 @@ The check also runs the tests of the shifter probe:
 python -m unittest tools/test_bc2_probe.py
 ```
 
+The drivetrain, shift logic and BC2 source have PC-only tests in `tests/`:
+
+```bash
+python -m unittest discover -s tests
+```
+
 ### BLE Shifter Probe
 
 `tools/bc2_probe.py` reads a CYCPLUS BC2 shifter over BLE while the bridge is running, without touching the bridge. It is the tool behind the findings in #10. It uses the same BlueZ D-Bus stack as the bridge, needs nothing extra, and runs as the bridge's user (member of `bluetooth`), not root.
@@ -385,7 +437,7 @@ Wake the shifter with a lever press before starting. The probe reconnects by its
 
 - **Single BLE connection** - One fitness app at a time (standard for most trainers)
 - **D-Bus latency** - Small delay (~50ms) for GATT operations via D-Bus
-- **GPIO button support** - Requires additional RPi.GPIO package (not included by default)
+- **GPIO buttons** - Not supported (the old GPIO 7/11 Node code is unused)
 - **Push notifications** - Requires bluezero 0.8.0+ with `set_value()` support
 
 ## Performance

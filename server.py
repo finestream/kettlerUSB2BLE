@@ -11,7 +11,9 @@ import time
 from flask import Flask, render_template
 from flask_socketio import SocketIO, emit
 
+import drivetrain
 from bike_state import BikeState
+from shift_control import ShiftController
 from kettler_usb import KettlerUSB
 from kettler_ble import KettlerBLE
 
@@ -31,11 +33,14 @@ socketio = SocketIO(app, cors_allowed_origins="*", async_mode='threading', ping_
 bike_state = None
 kettler_usb = None
 kettler_ble = None
+shift_controller = None
+bc2_source = None
 
 # Status tracking
 usb_status = {'connected': False, 'error': 'Bike not connected'}
 ble_status = {'enabled': False, 'error': None}
 ble_ready = threading.Event()
+shifter_status = {'enabled': False, 'state': 'off', 'battery': None}
 
 
 @app.route('/')
@@ -53,8 +58,12 @@ def handle_connect():
     logger.info(f'Sending BLE status: {ble_status}')
     emit('usbStatus', usb_status)
     emit('bleStatus', ble_status)
+    emit('shifterStatus', shifter_status)
     if bike_state:
         emit('targetPower', bike_state.target_power)
+        emit('mode', bike_state.mode)
+        emit('drivetrain', bike_state.drivetrain_info())
+        emit('gear', bike_state.gear)
 
 
 @socketio.on('disconnect')
@@ -79,15 +88,33 @@ def handle_key(key_event):
         bike_state.add_power(-20)
     elif key_event == 'GearUp':
         logger.info('Gear Up command')
-        bike_state.gear_up()
+        bike_state.shift('up', 'short')
     elif key_event == 'GearDn':
         logger.info('Gear Down command')
-        bike_state.gear_down()
+        bike_state.shift('down', 'short')
     elif key_event == 'pause':
         logger.info('Pause command')
         bike_state.set_target_power(140)
     else:
         logger.warning(f'Unknown key event: {key_event}')
+
+
+@socketio.on('lever')
+def handle_lever(msg):
+    """Dashboard lever source: {'lever': 'up'|'down', 'event': 'press'|'release'}"""
+    try:
+        shift_controller.lever(msg['lever'], msg['event'])
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        logger.warning(f'Bad lever message {msg!r}: {e}')
+
+
+@socketio.on('profile')
+def handle_profile(name):
+    """Switch the bike profile from the dashboard"""
+    if bike_state:
+        if shift_controller:
+            shift_controller.release_all()
+        bike_state.set_profile(name)
 
 
 @socketio.on('mode')
@@ -153,6 +180,8 @@ def setup_bike_state_events():
         
     bike_state.on('mode', lambda mode: socketio.emit('mode', mode))
     bike_state.on('gear', lambda gear: socketio.emit('gear', gear))
+    bike_state.on('drivetrain', lambda info: socketio.emit('drivetrain', info))
+    bike_state.on('vspeed', lambda v: socketio.emit('vspeed', v))
     bike_state.on('grade', lambda grade: socketio.emit('grade', f'{grade}%'))
     bike_state.on('windspeed', lambda ws: socketio.emit('windspeed', ws))
     bike_state.on('simpower', lambda sp: (
@@ -160,6 +189,14 @@ def setup_bike_state_events():
         kettler_usb.set_power(sp) if kettler_usb else None
     ))
     bike_state.on('targetPower', lambda tp: socketio.emit('targetPower', tp))
+
+
+def on_shifter_status(update):
+    """Status from the BLE shifter process: link state and battery"""
+    shifter_status.update(update)
+    if update.get('state') in ('disconnected', 'scanning') and shift_controller:
+        shift_controller.release_all()  # a lost link can leave no lever down
+    socketio.emit('shifterStatus', shifter_status)
 
 
 def setup_usb_events():
@@ -239,15 +276,30 @@ def start_ble_server():
 
 def main():
     """Main entry point"""
-    global bike_state, kettler_usb
+    global bike_state, kettler_usb, shift_controller, bc2_source
     
     logger.info('=== Kettler USB to BLE Bridge ===')
     logger.info('Pure Python implementation with bluezero')
     
     # Initialize components
-    bike_state = BikeState()
-    bike_state.set_gear(4)
+    path = drivetrain.default_config_path()
+    try:
+        settings, profiles, active = drivetrain.load_config(path)
+        logger.info(f'Config {path}: profiles {list(profiles)}, active {active}')
+    except (OSError, ValueError) as e:
+        logger.error(f'Cannot use config {path}: {e}; using the built-in profile')
+        settings, profiles, active = {}, None, None
+    bike_state = BikeState(profiles, active, settings.get('total_mass_kg', drivetrain.DEFAULT_MASS_KG))
     setup_bike_state_events()
+
+    # Lever sources -> one controller -> BikeState.shift
+    shift_controller = ShiftController(bike_state.shift, bike_state.get_profile)
+    if settings.get('bc2_enabled', False):
+        from bc2_source import BC2Source
+        shifter_status.update(enabled=True, state='scanning')
+        bc2_source = BC2Source(shift_controller.lever, on_shifter_status,
+                               address=settings.get('bc2_address'))
+        bc2_source.start()
     
     kettler_usb = KettlerUSB()
     setup_usb_events()
