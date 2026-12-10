@@ -172,8 +172,10 @@ class KettlerUSB(EventEmitter):
             # Read loop
             while self.running and self.port and self.port.is_open:
                 try:
-                    if self.port.in_waiting > 0:
-                        line = self.port.readline().decode('ascii').strip()
+                    # Blocks up to the port timeout (1s); empty result = timeout
+                    raw = self.port.readline()
+                    if raw:
+                        line = raw.decode('ascii').strip()
                         if line:
                             self.read_and_dispatch(line)
                 except Exception as e:
