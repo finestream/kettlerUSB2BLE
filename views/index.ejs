@@ -223,15 +223,10 @@
 				$('#cellLeft').html('<button data-value="GearDn" id="gearDown" class="control-btn">- Gear</button>');
 				$('#cellRight').html('<button data-value="GearUp" id="gearUp" class="control-btn">+ Gear</button>');
 				
-				// Re-attach click handlers to new buttons
-				$('#gearDown').click(function(){
-					socket.emit('key', $(this).attr("data-value"));
-					return false;
-				});
-				$('#gearUp').click(function(){
-					socket.emit('key', $(this).attr("data-value"));
-					return false;
-				});
+				// Gear buttons are levers: press and release are timed by the bridge
+				// (a short press shifts the rear, a long press the front)
+				attachLever('#gearDown', 'down');
+				attachLever('#gearUp', 'up');
 			} else {
 				// ERG mode: replace gear controls with power controls
 				$('#cellLeft').html('<button data-value="PowerDn" id="keyLeft" class="control-btn">- Pwr</button>');
@@ -249,6 +244,43 @@
 			}
          });
 		 
+		 function attachLever(sel, lever) {
+			var down = false;
+			function send(event) {
+				if ((event === 'press') === down) { return; }
+				down = (event === 'press');
+				socket.emit('lever', {lever: lever, event: event});
+			}
+			$(sel).on('pointerdown', function (e) { send('press'); return false; })
+				.on('pointerup pointerleave pointercancel', function () { send('release'); })
+				.on('contextmenu', function () { return false; });
+		 }
+
+		 socket.on('drivetrain', function (d) {
+			$('#gear').html(d.gear);
+			$('#gearLabel').html(d.label);
+			$('#gearInfo').html('ratio ' + d.ratio.toFixed(2) + ' &middot; ' + d.shiftMode + ' &middot; ' + d.gear + '/' + d.gears);
+			var sel = $('#profile');
+			if (sel.children().length !== d.profiles.length) {
+				sel.empty();
+				d.profiles.forEach(function (n) { sel.append($('<option>').text(n)); });
+			}
+			sel.val(d.profile);
+			if (d.vspeed !== null && d.vspeed !== undefined) { $('#vspeed').html(d.vspeed); }
+		 });
+
+		 socket.on('vspeed', function (v) {
+			$('#vspeed').html(v);
+		 });
+
+		 socket.on('shifterStatus', function (s) {
+			if (!s.enabled) {
+				$('#shifter').html('Shifter: off');
+				return;
+			}
+			$('#shifter').html('Shifter: ' + s.state + (s.battery !== null ? ' &middot; ' + s.battery + '%' : ''));
+		 });
+
 		 // Initialize status variables
 		 var usbConnected = false;
 		 var bleEnabled = false;
@@ -306,11 +338,18 @@
 		 
 		 $(function () {
 			 $('button').click(function(){
-				socket.emit('key', $(this).attr("data-value"));
+				if ($(this).attr("data-value")) {
+					socket.emit('key', $(this).attr("data-value"));
+				}
 				return false;
 			 });
+			 $('#mode').off('click');
 			 
 			 // Mode switcher - click on mode display to toggle
+			 $('#profile').change(function () {
+				socket.emit('profile', $(this).val());
+			 });
+
 			 $('#mode').click(function(){
 				var currentMode = $(this).html();
 				var newMode = currentMode === 'ERG' ? 'SIM' : 'ERG';
@@ -387,8 +426,12 @@
 	
 	<!-- ROW 3: Gear | Pause | Target Power -->
 	<div class="cell data-cell"> 
-		<div class="BoldH">Gear</div>
-		<div class="numbers" id="gear">1</div>   
+		<select id="profile" style="font-size: 16px; max-width: 100%;"></select>
+		<div class="BoldH">Gear <span id="gearLabel">-</span></div>
+		<div class="numbers" id="gear">1</div>
+		<div class="unit" id="gearInfo">-</div>
+		<div class="unit"><span id="vspeed">0</span> km/h virtual</div>
+		<div class="unit" id="shifter">Shifter: off</div>
 	</div>
 	<div class="cell">
 		<button data-value="pause" id="pauseBtn">PAUSE</button>

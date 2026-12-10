@@ -1,0 +1,58 @@
+# Kettler bridge: virtual drivetrain config (see README, "Virtual gears").
+# Read at start. Another file: set KETTLER_CONFIG=/path/to/file.toml (or .json).
+
+# Profile used at start; it can be switched on the dashboard.
+active_profile = "Road 2x"
+
+# Rider + bike + kit, kg. Used by the SIM road-load power.
+total_mass_kg = 85
+
+# Read a CYCPLUS BC2 shifter over BLE (own process, see README).
+bc2_enabled = false
+# bc2_address = "AA:BB:CC:DD:EE:FF"   # only this shifter
+
+# One [[profile]] per bike.
+#   chainrings:   teeth, 1 to 3
+#   cassette:     teeth of every cog
+#   start_gear:   gear number at start / after a profile switch (1 = easiest)
+#   [profile.shift] mode = "long-press" | "synchro"
+#     long_press_ms  press time that counts as a long press (default 600)
+#     multi_shift    long-press mode, one chainring: cogs per long press (default 3)
+#     repeat_ms      synchro: interval of the repeat while held (default 400)
+#     shift_points   synchro: cog (teeth) on which the next "+" changes the
+#                    front ring; one value per front shift
+#     compensation   synchro: cogs the rear moves the other way on that front
+#                    shift; one value per front shift
+
+[[profile]]
+name = "Road 2x"
+chainrings = [34, 50]
+cassette = [11, 12, 13, 14, 15, 17, 19, 21, 24, 28]
+wheel_circumference_mm = 2105      # 700x25c
+start_gear = 6
+[profile.shift]
+mode = "synchro"
+shift_points = [15]
+compensation = [3]
+repeat_ms = 400
+
+[[profile]]
+name = "Gravel 1x"
+chainrings = [42]
+cassette = [10, 12, 14, 16, 18, 21, 24, 28, 32, 36, 40, 44]
+wheel_circumference_mm = 2150      # 700x40c
+start_gear = 7
+[profile.shift]
+mode = "long-press"
+long_press_ms = 600
+multi_shift = 3
+
+[[profile]]
+name = "Touring 3x"
+chainrings = [30, 39, 52]
+cassette = [11, 13, 15, 17, 20, 23, 26]
+wheel_circumference_mm = 2100
+start_gear = 8
+[profile.shift]
+mode = "long-press"
+long_press_ms = 600
