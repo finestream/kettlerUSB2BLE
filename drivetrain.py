@@ -88,10 +88,14 @@ class Profile:
             raise ConfigError(f'{name}: shift mode must be one of {SHIFT_MODES}')
         if long_press_ms <= 0 or repeat_ms <= 0 or multi_shift < 1:
             raise ConfigError(f'{name}: long_press_ms, repeat_ms, multi_shift must be positive')
-        if bike_mass_kg <= 0:
+        try:
+            bike_mass_kg = float(bike_mass_kg)
+        except (TypeError, ValueError):
+            raise ConfigError(f'{name}: bike_mass_kg must be a number')
+        if not 0 < bike_mass_kg < float('inf'):
             raise ConfigError(f'{name}: bike_mass_kg must be positive')
         self.name = name
-        self.bike_mass_kg = float(bike_mass_kg)
+        self.bike_mass_kg = bike_mass_kg
         self.chainrings = chainrings
         self.cassette = cassette
         self.circumference_mm = float(circumference_mm)
@@ -172,8 +176,13 @@ def parse_config(cfg):
     active = cfg.get('active_profile', next(iter(profiles)))
     if active not in profiles:
         raise ConfigError(f'active_profile {active!r} is not defined')
-    settings = {'rider_mass_kg': float(cfg.get('rider_mass_kg', DEFAULT_RIDER_MASS_KG))}
-    if settings['rider_mass_kg'] <= 0:
+    # total_mass_kg is the former name of rider_mass_kg
+    rider = cfg.get('rider_mass_kg', cfg.get('total_mass_kg', DEFAULT_RIDER_MASS_KG))
+    try:
+        settings = {'rider_mass_kg': float(rider)}
+    except (TypeError, ValueError):
+        raise ConfigError('rider_mass_kg must be a number')
+    if not 0 < settings['rider_mass_kg'] < float('inf'):
         raise ConfigError('rider_mass_kg must be positive')
     for key in ('bc2_enabled', 'bc2_address'):
         if key in cfg:
