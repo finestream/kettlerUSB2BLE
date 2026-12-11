@@ -231,8 +231,6 @@ def setup_usb_events():
             bike_state.set_data(data)
         
         # Send to web clients
-        if 'speed' in data:
-            socketio.emit('speed', f"{data['speed']:.1f}")
         if 'power' in data:
             socketio.emit('power', data['power'])
         if 'targetPower' in data:

@@ -174,10 +174,6 @@
       <script type="text/javascript">
          var socket = io();
          
-         socket.on('speed', function (data) {  
-			$('#speed').html(data);
-         });
-		 
 		 socket.on('targetPower', function (data) {  
 			$('#targetPower').html(Math.round(data));
          });
@@ -266,11 +262,11 @@
 				d.profiles.forEach(function (n) { sel.append($('<option>').text(n)); });
 			}
 			sel.val(d.profile);
-			if (d.vspeed !== null && d.vspeed !== undefined) { $('#vspeed').html(d.vspeed); }
+			if (d.vspeed !== null && d.vspeed !== undefined) { $('#speed').html(d.vspeed); }
 		 });
 
 		 socket.on('vspeed', function (v) {
-			$('#vspeed').html(v);
+			$('#speed').html(v);
 		 });
 
 		 socket.on('shifterStatus', function (s) {
@@ -430,7 +426,6 @@
 		<div class="BoldH">Gear <span id="gearLabel">-</span></div>
 		<div class="numbers" id="gear">1</div>
 		<div class="unit" id="gearInfo">-</div>
-		<div class="unit"><span id="vspeed">0</span> km/h virtual</div>
 		<div class="unit" id="shifter">Shifter: off</div>
 	</div>
 	<div class="cell">
