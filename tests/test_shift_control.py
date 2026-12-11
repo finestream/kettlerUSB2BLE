@@ -144,10 +144,10 @@ class SynchroModeTest(unittest.TestCase):
 class BikeStateTest(unittest.TestCase):
     def setUp(self):
         self.profiles = {
-            'one': Profile('one', [50], CASSETTE, 2105, start_gear=5),
-            'two': Profile('two', [34, 50], CASSETTE, 2105, start_gear=1),
+            'one': Profile('one', [50], CASSETTE, 2105, start_gear=5, bike_mass_kg=10),
+            'two': Profile('two', [34, 50], CASSETTE, 2105, start_gear=1, bike_mass_kg=14),
         }
-        self.bs = BikeState(self.profiles, 'one', total_mass_kg=85)
+        self.bs = BikeState(self.profiles, 'one', rider_mass_kg=75)
         self.power = []
         self.bs.on('simpower', self.power.append)
 
@@ -155,9 +155,19 @@ class BikeStateTest(unittest.TestCase):
         self.bs.set_data({'rpm': rpm, 'speed': 20, 'power': 100})
         self.bs.set_external_condition(wind, grade, 0.005, 0.39)
 
-    def expected(self, rpm, cog, grade=0.0, wind=0.0):
+    def expected(self, rpm, cog, grade=0.0, wind=0.0, mass=85):
         v = dt.virtual_speed(rpm, 50, cog, 2105)
-        return int(round(dt.clamp_power(dt.road_load_power(v, grade, 0.005, 0.39, wind, 85))))
+        return int(round(dt.clamp_power(dt.road_load_power(v, grade, 0.005, 0.39, wind, mass))))
+
+    def test_mass_is_rider_plus_bike_of_the_active_profile(self):
+        self.sim(grade=4.0)
+        self.assertEqual(self.power[-1], self.expected(90, 17, grade=4.0, mass=85))
+        n = len(self.power)
+        self.bs.set_profile('two')   # bike 14 kg, no new USB reading
+        self.assertGreater(len(self.power), n)
+        v = dt.virtual_speed(90, 34, self.profiles['two'].cassette[0], 2105)
+        want = int(round(dt.clamp_power(dt.road_load_power(v, 4.0, 0.005, 0.39, 0.0, 89))))
+        self.assertEqual(self.power[-1], want)
 
     def test_sim_power_comes_from_the_gear_ratio(self):
         self.sim()

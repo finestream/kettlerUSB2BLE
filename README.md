@@ -217,13 +217,14 @@ gear state is kept and shown but the power the app asks for stands (the ±20 W b
 **Physics (SIM).** Virtual speed `v = cadence/60 × chainring/cog × wheel circumference`.
 Power is the road load at that speed: rolling resistance (`crr`), slope (`grade`) and air drag
 (`cw × (v + wind)²`, wind > 0 = headwind), all from the simulation parameters the app sends,
-plus `total_mass_kg` from the config. The result is clamped to the trainer's range (50–600 W)
+plus the mass: `rider_mass_kg` (top level of the config, rider with kit, default 75) plus
+`bike_mass_kg` of the active profile (default 10), so a profile switch changes it at once. The result is clamped to the trainer's range (50–600 W)
 and sent as target power. It is recomputed at once on every shift and on every new simulation
 parameter, not only on the next USB reading.
 
 **Profiles.** `kettler.toml` (or the file named by `KETTLER_CONFIG`; `.json` works too) holds
 one `[[profile]]` per bike: `name`, `chainrings` (1 to 3, teeth), `cassette` (teeth),
-`wheel_circumference_mm`, `start_gear` (1 = easiest) and a `[profile.shift]` table. It ships
+`wheel_circumference_mm`, `bike_mass_kg`, `start_gear` (1 = easiest) and a `[profile.shift]` table. It ships
 with a road 2×, a gravel 1× and a 3×. `active_profile` picks the one used at start; the
 dashboard drop-down switches it while running (the gear returns to the start gear; the
 choice is not written back to the file). Edit the file and restart the service to change profiles.

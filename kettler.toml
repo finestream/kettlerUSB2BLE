@@ -4,8 +4,9 @@
 # Profile used at start; it can be switched on the dashboard.
 active_profile = "Road 2x"
 
-# Rider + bike + kit, kg. Used by the SIM road-load power.
-total_mass_kg = 85
+# Rider with kit, kg (default 75). The SIM road-load power uses this plus the
+# bike_mass_kg of the active profile.
+rider_mass_kg = 75
 
 # Read a CYCPLUS BC2 shifter over BLE (own process, see README).
 bc2_enabled = false
@@ -14,6 +15,7 @@ bc2_enabled = false
 # One [[profile]] per bike.
 #   chainrings:   teeth, 1 to 3
 #   cassette:     teeth of every cog
+#   bike_mass_kg: mass of the bike, kg (default 10)
 #   start_gear:   gear number at start / after a profile switch (1 = easiest)
 #   [profile.shift] mode = "long-press" | "synchro"
 #     long_press_ms  press time that counts as a long press (default 600)
@@ -26,6 +28,7 @@ bc2_enabled = false
 
 [[profile]]
 name = "Road 2x"
+bike_mass_kg = 8
 chainrings = [34, 50]
 cassette = [11, 12, 13, 14, 15, 17, 19, 21, 24, 28]
 wheel_circumference_mm = 2105      # 700x25c
@@ -38,6 +41,7 @@ repeat_ms = 400
 
 [[profile]]
 name = "Gravel 1x"
+bike_mass_kg = 10
 chainrings = [42]
 cassette = [10, 12, 14, 16, 18, 21, 24, 28, 32, 36, 40, 44]
 wheel_circumference_mm = 2150      # 700x40c
@@ -49,6 +53,7 @@ multi_shift = 3
 
 [[profile]]
 name = "Touring 3x"
+bike_mass_kg = 14
 chainrings = [30, 39, 52]
 cassette = [11, 13, 15, 17, 20, 23, 26]
 wheel_circumference_mm = 2100

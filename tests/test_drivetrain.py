@@ -78,7 +78,8 @@ class ProfileTest(unittest.TestCase):
     def test_shipped_config(self):
         path = os.path.join(os.path.dirname(__file__), '..', 'kettler.toml')
         settings, profiles, active = dt.load_config(path)
-        self.assertEqual(settings['total_mass_kg'], 85)
+        self.assertEqual(settings['rider_mass_kg'], 75)
+        self.assertEqual([p.bike_mass_kg for p in profiles.values()], [8, 10, 14])
         self.assertEqual([len(p.chainrings) for p in profiles.values()], [2, 1, 3])
         self.assertIn(active, profiles)
         self.assertEqual(profiles['Road 2x'].shift_mode, 'synchro')
@@ -90,6 +91,18 @@ class ProfileTest(unittest.TestCase):
         _, profiles, active = dt.parse_config(cfg)
         self.assertEqual(active, 'a')
         self.assertEqual(profiles['a'].shift_mode, 'long-press')
+
+    def test_mass_defaults_and_validation(self):
+        cfg = {'profile': [{'name': 'a', 'chainrings': [40], 'cassette': [11, 28],
+                            'wheel_circumference_mm': 2100}]}
+        settings, profiles, _ = dt.parse_config(cfg)
+        self.assertEqual(settings['rider_mass_kg'], 75)
+        self.assertEqual(profiles['a'].bike_mass_kg, 10)
+        with self.assertRaises(ConfigError):
+            dt.parse_config(dict(cfg, rider_mass_kg=0))
+        bad = {'profile': [dict(cfg['profile'][0], bike_mass_kg=-1)]}
+        with self.assertRaises(ConfigError):
+            dt.parse_config(bad)
 
 
 class LongPressSequenceTest(unittest.TestCase):
