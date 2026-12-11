@@ -287,7 +287,7 @@ def main():
     except (OSError, ValueError) as e:
         logger.error(f'Cannot use config {path}: {e}; using the built-in profile')
         settings, profiles, active = {}, None, None
-    bike_state = BikeState(profiles, active, settings.get('total_mass_kg', drivetrain.DEFAULT_MASS_KG))
+    bike_state = BikeState(profiles, active, settings.get('rider_mass_kg', drivetrain.DEFAULT_RIDER_MASS_KG))
     setup_bike_state_events()
 
     # Lever sources -> one controller -> BikeState.shift

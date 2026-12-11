@@ -23,7 +23,7 @@ class BikeState(EventEmitter):
     Supports ERG mode (fixed power) and SIM mode (gear ratio + road load)
     """
 
-    def __init__(self, profiles=None, active=None, total_mass_kg=drivetrain.DEFAULT_MASS_KG):
+    def __init__(self, profiles=None, active=None, rider_mass_kg=drivetrain.DEFAULT_RIDER_MASS_KG):
         super().__init__()
         logger.info('[BikeState] Starting')
         self._lock = threading.RLock()
@@ -40,7 +40,7 @@ class BikeState(EventEmitter):
         # Target power in watts (ERG mode)
         self.target_power = None
 
-        self.total_mass_kg = total_mass_kg
+        self.rider_mass_kg = rider_mass_kg
         self.profiles = profiles or {DEFAULT_PROFILE.name: DEFAULT_PROFILE}
         self.drivetrain = Drivetrain(self.profiles[active or next(iter(self.profiles))])
         self._last_vspeed = None
@@ -190,7 +190,8 @@ class BikeState(EventEmitter):
 
             ext = self.external
             power = drivetrain.road_load_power(speed, ext['grade'], ext['crr'], ext['cw'],
-                                               ext['windspeed'], self.total_mass_kg)
+                                               ext['windspeed'],
+                                               self.rider_mass_kg + self.drivetrain.profile.bike_mass_kg)
             simpower = int(round(drivetrain.clamp_power(power)))
 
             logger.debug(f'[BikeState] SIM - rpm: {rpm}, v: {vspeed}km/h, '
