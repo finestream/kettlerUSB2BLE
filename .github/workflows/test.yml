@@ -42,3 +42,7 @@ jobs:
         run: |
           python -m py_compile tools/*.py
           python -m unittest tools/test_bc2_probe.py
+
+      # Drivetrain, shift logic and BC2 source need no hardware.
+      - name: Test the drivetrain and shift logic
+        run: python -m unittest discover -s tests
