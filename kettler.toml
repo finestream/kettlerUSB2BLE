@@ -10,6 +10,11 @@ rider_mass_kg = 75
 
 # Read a CYCPLUS BC2 shifter over BLE (own process, see README).
 bc2_enabled = false
+
+# USB serial port: "auto" (default) looks again on every connect, first
+# /dev/serial/by-id/usb-FTDI_*, else the first /dev/ttyUSB*. Or a fixed path.
+# The env KETTLER_SERIAL_PORT overrides this.
+serial_port = "auto"
 # bc2_address = "AA:BB:CC:DD:EE:FF"   # only this shifter
 
 # One [[profile]] per bike.

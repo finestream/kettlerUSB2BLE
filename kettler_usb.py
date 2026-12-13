@@ -3,6 +3,7 @@ KettlerUSB - Serial communication with Kettler bike trainer
 Handles USB serial protocol, auto-reconnect, and data parsing
 """
 
+import glob
 import time
 import logging
 import threading
@@ -12,8 +13,26 @@ import serial
 logger = logging.getLogger(__name__)
 
 EOL = '\r\n'
-PORT_NAME = '/dev/ttyUSB0'
+AUTO_PORT = 'auto'
+BY_ID_GLOB = '/dev/serial/by-id/usb-FTDI_*'
+TTY_GLOB = '/dev/ttyUSB*'
 DEBUG = True
+
+
+def resolve_port(configured=AUTO_PORT):
+    """Return the serial port path to open, or None if no adapter is present.
+
+    A configured path other than 'auto' is returned unchanged. 'auto' looks at
+    the system again on every call: the FTDI by-id link first, else the first
+    /dev/ttyUSB*.
+    """
+    if configured and configured != AUTO_PORT:
+        return configured
+    by_id = sorted(glob.glob(BY_ID_GLOB))
+    if by_id:
+        return by_id[0]
+    tty = sorted(glob.glob(TTY_GLOB))
+    return tty[0] if tty else None
 
 
 class KettlerUSB(EventEmitter):
@@ -21,10 +40,11 @@ class KettlerUSB(EventEmitter):
     Manages serial communication with Kettler bike via USB
     """
     
-    def __init__(self):
+    def __init__(self, port_name=AUTO_PORT):
         super().__init__()
         logger.info('[KettlerUSB] Constructor')
-        
+
+        self.port_name = port_name or AUTO_PORT
         self.port = None
         self.running = False
         self.read_thread = None
@@ -149,9 +169,12 @@ class KettlerUSB(EventEmitter):
     def _internal_open(self):
         """Try to open serial port"""
         try:
-            logger.info(f'[KettlerUSB] Attempting to open {PORT_NAME}')
+            path = resolve_port(self.port_name)
+            if path is None:
+                raise serial.SerialException(f'no serial adapter found ({self.port_name})')
+            logger.info(f'[KettlerUSB] Attempting to open {path}')
             self.port = serial.Serial(
-                port=PORT_NAME,
+                port=path,
                 baudrate=9600,
                 timeout=1
             )
@@ -192,9 +215,14 @@ class KettlerUSB(EventEmitter):
             logger.error(f'[KettlerUSB] Unexpected error: {e}')
             time.sleep(10)
         finally:
-            if self.port and self.port.is_open:
-                self.port.close()
-                
+            # Release the device node fully so a re-enumerated adapter can reuse it
+            port, self.port = self.port, None
+            if port is not None:
+                try:
+                    port.close()
+                except Exception as e:
+                    logger.error(f'[KettlerUSB] Close error: {e}')
+
     def _init(self):
         """Send initialization sequence"""
         logger.info('[KettlerUSB] Initializing bike')

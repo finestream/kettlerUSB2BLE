@@ -187,6 +187,10 @@ def parse_config(cfg):
     for key in ('bc2_enabled', 'bc2_address'):
         if key in cfg:
             settings[key] = cfg[key]
+    if 'serial_port' in cfg:
+        if not isinstance(cfg['serial_port'], str) or not cfg['serial_port']:
+            raise ConfigError('serial_port must be a path or "auto"')
+        settings['serial_port'] = cfg['serial_port']
     return settings, profiles, active
 
 
