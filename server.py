@@ -4,6 +4,7 @@ Kettler USB to BLE Bridge - Main Server
 Pure Python implementation with bluezero for BlueZ integration
 """
 
+import os
 import sys
 import logging
 import threading
@@ -299,7 +300,8 @@ def main():
                                address=settings.get('bc2_address'))
         bc2_source.start()
     
-    kettler_usb = KettlerUSB()
+    kettler_usb = KettlerUSB(os.environ.get('KETTLER_SERIAL_PORT')
+                             or settings.get('serial_port', 'auto'))
     setup_usb_events()
     
     # Start USB serial communication
