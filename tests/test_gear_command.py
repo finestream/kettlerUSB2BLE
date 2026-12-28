@@ -13,7 +13,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import drivetrain as dt  # noqa: E402
 from gear_command import GearCommand, gear_env  # noqa: E402
 
-INFO = {'gear': 14, 'gears': 20, 'front': 50, 'rear': 17, 'profile': 'Road 2x'}
+INFO = {'gear': 14, 'gears': 20, 'front': 50, 'rear': 17, 'profile': 'Road 2x',
+        'chainrings': [34, 50], 'cogs': [28, 24, 21, 19, 17, 15, 14, 13, 12, 11]}
+
+
+def make_profile(name, chainrings, cassette):
+    return dt.Profile(name, chainrings, cassette, 2100)
 
 
 def wait_for(cond, timeout=5.0):
@@ -146,6 +151,37 @@ class GearCommandTest(unittest.TestCase):
         bs.shift('up')
         self.assertTrue(wait_for(lambda: len(self.lines()) == 2))
         self.assertEqual(self.lines()[1], str(bs.gear))
+
+
+class GearEnvListsTest(unittest.TestCase):
+    def env(self, profile):
+        return gear_env(dt.Drivetrain(profile).info())
+
+    def test_two_and_one_chainring(self):
+        e = self.env(make_profile('a', [34, 50], [11, 12, 13, 14, 15, 17, 19, 21, 24, 28]))
+        self.assertEqual(e['CHAINRINGS'], '34 50')
+        self.assertEqual(e['COGS'], '28 24 21 19 17 15 14 13 12 11')
+        e = self.env(make_profile('b', [42], [11, 13]))
+        self.assertEqual(e['CHAINRINGS'], '42')
+        self.assertEqual(e['COGS'], '13 11')
+        self.assertIn(e['CHAINRING'], e['CHAINRINGS'].split())
+        self.assertIn(e['COG'], e['COGS'].split())
+
+    def test_unsorted_config(self):
+        e = self.env(make_profile('a', [50, 34], [15, 11, 13]))
+        self.assertEqual(e['CHAINRINGS'], '34 50')
+        self.assertEqual(e['COGS'], '15 13 11')
+
+    def test_profile_switch(self):
+        from bike_state import BikeState
+        a = make_profile('a', [34, 50], [11, 13])
+        b = make_profile('b', [42], [11, 12, 14])
+        bs = BikeState(profiles={'a': a, 'b': b}, active='a')
+        self.assertEqual(gear_env(bs.drivetrain.info())['CHAINRINGS'], '34 50')
+        bs.set_profile('b')
+        e = gear_env(bs.drivetrain.info())
+        self.assertEqual((e['CHAINRINGS'], e['COGS']), ('42', '14 12 11'))
+        self.assertEqual((e['CHAINRING'], e['PROFILE']), ('42', 'b'))
 
 
 class ParseConfigTest(unittest.TestCase):

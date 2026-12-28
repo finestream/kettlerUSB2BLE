@@ -258,7 +258,10 @@ on_gear_change = ["/home/pi/show-gear.sh"]
 ```
 
 The values come as environment variables, added to the bridge's own: `GEAR` (1 = easiest),
-`GEARS`, `CHAINRING` (teeth), `COG` (teeth) and `PROFILE` (name). The command is run without a
+`GEARS`, `CHAINRING` (teeth), `COG` (teeth), `PROFILE` (name), `CHAINRINGS` (all chainrings of
+the profile, teeth, smallest first, e.g. `34 50`) and `COGS` (all cogs, teeth, biggest first,
+e.g. `28 24 21 19 17 15 14 13 12 11`); both lists are separated by single spaces and run from the
+easiest to the hardest, and `CHAINRING` / `COG` are always one of them. The command is run without a
 shell, so values never become part of the command line. It never blocks shifting or BLE; runs
 are one at a time and the latest gear wins (gears in between are skipped). After a fixed
 limit of 3 s the command and its children are killed; its output is discarded. Failures (not
