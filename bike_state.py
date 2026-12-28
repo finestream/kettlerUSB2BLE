@@ -78,8 +78,8 @@ class BikeState(EventEmitter):
                 logger.info(f'[BikeState] Initialized targetPower from bike: {self.target_power}')
                 self.emit('targetPower', self.target_power)
 
-            # Trigger calculations
-            self.compute()
+            # Trigger calculations (a reading is not a deliberate change)
+            self.compute(urgent=False)
 
     # -- drivetrain
     def shift(self, direction, kind='short'):
@@ -88,7 +88,7 @@ class BikeState(EventEmitter):
             if self.drivetrain.shift(direction, kind):
                 logger.info(f'[BikeState] shift {direction}/{kind}: {self.drivetrain.info()}')
                 self._emit_drivetrain()
-                self.compute()
+                self.compute(urgent=True)
 
     def set_profile(self, name):
         """Switch the bike profile; the gear returns to its start gear."""
@@ -99,7 +99,7 @@ class BikeState(EventEmitter):
             self.drivetrain = Drivetrain(self.profiles[name])
             logger.info(f'[BikeState] profile {name}: {self.drivetrain.info()}')
             self._emit_drivetrain()
-            self.compute()
+            self.compute(urgent=True)
             return True
 
     def drivetrain_info(self):
@@ -124,7 +124,7 @@ class BikeState(EventEmitter):
         self.emit('mode', self.mode)
         self.target_power = int(power)
         self.emit('targetPower', self.target_power)
-        self.emit('simpower', self.target_power)
+        self.emit('simpower', self.target_power, True)
 
     def add_power(self, increment):
         """
@@ -140,7 +140,7 @@ class BikeState(EventEmitter):
         # Clamp between 0 and 1000W
         self.target_power = max(0, min(1000, self.target_power))
         self.emit('targetPower', self.target_power)
-        self.emit('simpower', self.target_power)
+        self.emit('simpower', self.target_power, True)
 
     def set_external_condition(self, windspeed, grade, crr, cw):
         """
@@ -165,13 +165,18 @@ class BikeState(EventEmitter):
 
             self.emit('windspeed', round(windspeed * 3.6, 1))
             self.emit('grade', round(grade, 1))
-            self.compute()
+            self.compute(urgent=True)
 
-    def compute(self):
+    def compute(self, urgent=False):
         """
         Virtual speed from cadence and gear ratio (any mode), and in SIM mode
         the road-load power for it. Called on every USB reading and at once
         on every shift or new simulation parameter.
+
+        urgent is True for a deliberate change (shift, profile, simulation
+        parameters): the power is then sent to the trainer at once. A reading
+        is not urgent; the trainer answers every PW with a status line, so
+        waking on readings could loop.
         """
         with self._lock:
             if self.data is None:
@@ -197,4 +202,4 @@ class BikeState(EventEmitter):
             logger.debug(f'[BikeState] SIM - rpm: {rpm}, v: {vspeed}km/h, '
                          f'gear: {self.drivetrain.gear}, power: {simpower}')
 
-            self.emit('simpower', simpower)
+            self.emit('simpower', simpower, urgent)
