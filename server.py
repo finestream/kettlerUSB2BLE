@@ -186,9 +186,9 @@ def setup_bike_state_events():
     bike_state.on('vspeed', lambda v: socketio.emit('vspeed', v))
     bike_state.on('grade', lambda grade: socketio.emit('grade', f'{grade}%'))
     bike_state.on('windspeed', lambda ws: socketio.emit('windspeed', ws))
-    bike_state.on('simpower', lambda sp: (
+    bike_state.on('simpower', lambda sp, urgent=False: (
         socketio.emit('simpower', sp),
-        kettler_usb.set_power(sp) if kettler_usb else None
+        kettler_usb.set_power(sp, urgent) if kettler_usb else None
     ))
     bike_state.on('targetPower', lambda tp: socketio.emit('targetPower', tp))
 

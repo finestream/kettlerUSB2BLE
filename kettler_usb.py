@@ -18,6 +18,12 @@ BY_ID_GLOB = '/dev/serial/by-id/usb-FTDI_*'
 TTY_GLOB = '/dev/ttyUSB*'
 DEBUG = True
 
+# Poll cycle: one command (PW if a power is waiting, else ST) every 2 s.
+POLL_INTERVAL = 2.0
+# Fixed minimum distance between two commands to the trainer. An urgent power
+# (a shift etc.) is sent as soon as this has passed; changes within it merge.
+MIN_COMMAND_GAP = 0.5
+
 
 def resolve_port(configured=AUTO_PORT):
     """Return the serial port path to open, or None if no adapter is present.
@@ -57,6 +63,9 @@ class KettlerUSB(EventEmitter):
         self.write_power = False
         self.power = -1
         self._restoring = False
+        self._urgent = False
+        self._cond = threading.Condition()
+        self._clock = time.monotonic
 
         # Debug timing
         self.last_time = None
@@ -220,6 +229,7 @@ class KettlerUSB(EventEmitter):
         finally:
             # Release the device node fully so a re-enumerated adapter can reuse it
             port, self.port = self.port, None
+            self._wake()
             if port is not None:
                 try:
                     port.close()
@@ -233,9 +243,10 @@ class KettlerUSB(EventEmitter):
             self.direct_write(msg)
             time.sleep(0.15)
         # RS above cleared the trainer's target power: send the last one again
-        if self.power >= 0:
-            self.write_power = True
-            self._restoring = True
+        with self._cond:
+            if self.power >= 0:
+                self.write_power = True
+                self._restoring = True
             
     def _start_polling(self):
         """Start polling thread for bike state"""
@@ -245,20 +256,65 @@ class KettlerUSB(EventEmitter):
         self.poll_thread = threading.Thread(target=self._poll_loop, daemon=True)
         self.poll_thread.start()
         
+    def _wait(self, timeout):
+        """Sleep up to timeout seconds or until woken. Caller holds _cond."""
+        self._cond.wait(timeout)
+
+    def _wake(self):
+        with self._cond:
+            self._cond.notify_all()
+
+    def _alive(self):
+        return self.running and self.port is not None and self.port.is_open
+
+    def _next_command(self, last_sent, next_cycle):
+        """Block until a command is due; return 'PWn' or 'ST', or None to end.
+
+        The power is taken and its flag cleared in one step under the lock,
+        so a power set during the following write is not lost.
+        """
+        with self._cond:
+            while True:
+                if not self._alive():
+                    return None
+                now = self._clock()
+                earliest = last_sent + MIN_COMMAND_GAP if last_sent is not None else now
+                wake_at = next_cycle
+                if self._urgent and self.write_power:
+                    wake_at = min(wake_at, earliest)
+                wake_at = max(wake_at, earliest)
+                if now >= wake_at:
+                    break
+                self._wait(wake_at - now)
+            if self.write_power:
+                self.write_power = False
+                self._urgent = False
+                return f"PW{self.power}"
+            return "ST"
+
     def _poll_loop(self):
-        """Poll bike state every 2 seconds"""
-        while self.running and self.port and self.port.is_open:
+        """Poll the bike every 2 s; send a deliberate power change at once.
+
+        Only this thread writes to the port after the start sequence.
+        """
+        last_sent = None
+        next_cycle = self._clock()
+        while self._alive():
             try:
-                if self.write_power:
-                    power = self.power
-                    if self.direct_write(f"PW{power}"):
-                        self.write_power = False
-                        if self._restoring:
-                            self._restoring = False
-                            logger.info(f'[KettlerUSB] Restored target power {power}')
-                else:
-                    self.direct_write("ST")
-                time.sleep(2)
+                cmd = self._next_command(last_sent, next_cycle)
+                if cmd is None:
+                    break
+                ok = self.direct_write(cmd)
+                last_sent = self._clock()
+                next_cycle = last_sent + POLL_INTERVAL
+                if cmd.startswith("PW"):
+                    with self._cond:
+                        if ok:
+                            if self._restoring:
+                                self._restoring = False
+                                logger.info(f'[KettlerUSB] Restored target power {cmd[2:]}')
+                        else:
+                            self.write_power = True
             except Exception as e:
                 logger.error(f'[KettlerUSB] Poll error: {e}')
                 break
@@ -279,21 +335,28 @@ class KettlerUSB(EventEmitter):
         self.direct_write("ID")
         self.direct_write("VE")
         
-    def set_power(self, power):
+    def set_power(self, power, urgent=False):
         """
         Set target power resistance on bike
-        
+
         Args:
             power: Target power in watts
+            urgent: a deliberate change (shift etc.): send at once instead of
+                at the next poll cycle
         """
         p = max(0, int(power))
-        if p != self.power:
-            self.power = p
-            self.write_power = True
-            
+        with self._cond:
+            if p != self.power:
+                self.power = p
+                self.write_power = True
+                if urgent:
+                    self._urgent = True
+                    self._cond.notify_all()
+
     def close(self):
         """Close serial port and stop threads"""
         self.running = False
+        self._wake()
         if self.port and self.port.is_open:
             self.stop()
             self.port.close()

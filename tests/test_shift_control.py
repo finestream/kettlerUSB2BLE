@@ -149,7 +149,9 @@ class BikeStateTest(unittest.TestCase):
         }
         self.bs = BikeState(self.profiles, 'one', rider_mass_kg=75)
         self.power = []
-        self.bs.on('simpower', self.power.append)
+        self.urgent = []
+        self.bs.on('simpower', lambda p, urgent=False: (self.power.append(p),
+                                                        self.urgent.append(urgent)))
 
     def sim(self, rpm=90, grade=0.0, wind=0.0):
         self.bs.set_data({'rpm': rpm, 'speed': 20, 'power': 100})
@@ -158,6 +160,23 @@ class BikeStateTest(unittest.TestCase):
     def expected(self, rpm, cog, grade=0.0, wind=0.0, mass=85):
         v = dt.virtual_speed(rpm, 50, cog, 2105)
         return int(round(dt.clamp_power(dt.road_load_power(v, grade, 0.005, 0.39, wind, mass))))
+
+    def test_urgent_only_for_deliberate_changes(self):
+        self.bs.set_data({'rpm': 90, 'speed': 20, 'power': 100})
+        self.bs.set_external_condition(0.0, 2.0, 0.005, 0.39)
+        self.assertEqual(self.urgent[-1:], [True])          # new simulation parameters
+        self.bs.set_data({'rpm': 80, 'speed': 20, 'power': 100})
+        self.assertEqual(self.urgent[-1:], [False])         # a reading
+        self.bs.shift('up')
+        self.assertEqual(self.urgent[-1:], [True])          # a shift
+        self.bs.set_data({'rpm': 95, 'speed': 20, 'power': 100})
+        self.assertEqual(self.urgent[-1:], [False])
+        self.bs.set_profile('two')
+        self.assertEqual(self.urgent[-1:], [True])          # a profile switch
+        self.bs.set_target_power(150)
+        self.assertEqual((self.power[-1], self.urgent[-1]), (150, True))
+        self.bs.add_power(20)
+        self.assertEqual((self.power[-1], self.urgent[-1]), (170, True))
 
     def test_mass_is_rider_plus_bike_of_the_active_profile(self):
         self.sim(grade=4.0)
