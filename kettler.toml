@@ -17,6 +17,11 @@ bc2_enabled = false
 serial_port = "auto"
 # bc2_address = "AA:BB:CC:DD:EE:FF"   # only this shifter
 
+# Command run on every gear change and once at start (program and arguments, no
+# shell). It gets GEAR, GEARS, CHAINRING, COG and PROFILE as environment
+# variables. Credentials belong in a file the command reads, not here.
+# on_gear_change = ["/home/pi/show-gear.sh"]
+
 # One [[profile]] per bike.
 #   chainrings:   teeth, 1 to 3
 #   cassette:     teeth of every cog

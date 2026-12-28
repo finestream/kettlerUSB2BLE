@@ -249,6 +249,22 @@ when the shifter sleeps; wake it with a lever press. + is harder, − is easier.
 releases any lever the bridge thought was down. The dashboard shows the link state and battery.
 Run it as the service's user (no root); it needs only BlueZ over D-Bus, like the bridge.
 
+**Command on gear change.** The optional top-level setting `on_gear_change` is a list (program
+and arguments) that the bridge runs on every gear change (shift or profile switch, from any
+source) and once at start, e.g. to drive an external display:
+
+```toml
+on_gear_change = ["/home/pi/show-gear.sh"]
+```
+
+The values come as environment variables, added to the bridge's own: `GEAR` (1 = easiest),
+`GEARS`, `CHAINRING` (teeth), `COG` (teeth) and `PROFILE` (name). The command is run without a
+shell, so values never become part of the command line. It never blocks shifting or BLE; runs
+are one at a time and the latest gear wins (gears in between are skipped). After a fixed
+limit of 3 s the command and its children are killed; its output is discarded. Failures (not
+found, not executable, non-zero exit, timeout) are logged once, and again only after a run
+has succeeded. Put credentials in a file the command reads, not in the setting.
+
 **Dashboard.** Active profile (drop-down), chainring × cog (e.g. `50×17`), gear number, ratio,
 virtual speed, shift mode, shifter state and battery. In SIM mode the + Gear / − Gear buttons are
 levers with the same short/long press as the shifter.

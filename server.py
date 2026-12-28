@@ -13,6 +13,7 @@ from flask import Flask, render_template
 from flask_socketio import SocketIO, emit
 
 import drivetrain
+from gear_command import GearCommand, gear_env
 from bike_state import BikeState
 from shift_control import ShiftController
 from kettler_usb import KettlerUSB
@@ -290,6 +291,12 @@ def main():
         settings, profiles, active = {}, None, None
     bike_state = BikeState(profiles, active, settings.get('rider_mass_kg', drivetrain.DEFAULT_RIDER_MASS_KG))
     setup_bike_state_events()
+
+    # Optional command on every gear change (and once now, with the start gear)
+    if settings.get('on_gear_change'):
+        gear_command = GearCommand(settings['on_gear_change']).start()
+        bike_state.on('gear', lambda _gear: gear_command.notify(gear_env(bike_state.drivetrain.info())))
+        gear_command.notify(gear_env(bike_state.drivetrain.info()))
 
     # Lever sources -> one controller -> BikeState.shift
     shift_controller = ShiftController(bike_state.shift, bike_state.get_profile)

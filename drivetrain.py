@@ -191,6 +191,12 @@ def parse_config(cfg):
         if not isinstance(cfg['serial_port'], str) or not cfg['serial_port']:
             raise ConfigError('serial_port must be a path or "auto"')
         settings['serial_port'] = cfg['serial_port']
+    if 'on_gear_change' in cfg:
+        cmd = cfg['on_gear_change']
+        if (not isinstance(cmd, list) or not cmd
+                or not all(isinstance(a, str) and a for a in cmd)):
+            raise ConfigError('on_gear_change must be a non-empty list of non-empty strings')
+        settings['on_gear_change'] = list(cmd)
     return settings, profiles, active
 
 
