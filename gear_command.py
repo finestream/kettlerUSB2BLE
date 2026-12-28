@@ -26,6 +26,8 @@ def gear_env(info):
     """Environment variable values from Drivetrain.info()."""
     return {'GEAR': str(info['gear']), 'GEARS': str(info['gears']),
             'CHAINRING': str(info['front']), 'COG': str(info['rear']),
+            'CHAINRINGS': ' '.join(str(t) for t in info['chainrings']),
+            'COGS': ' '.join(str(t) for t in info['cogs']),
             'PROFILE': str(info['profile'])}
 
 

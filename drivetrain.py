@@ -294,4 +294,5 @@ class Drivetrain:
         return {'profile': self.profile.name, 'front': self.chainring, 'rear': self.cog,
                 'label': f'{self.chainring}×{self.cog}', 'gear': self.gear,
                 'gears': self.gear_count, 'ratio': round(self.ratio, 2),
-                'shiftMode': self.profile.shift_mode}
+                'shiftMode': self.profile.shift_mode,
+                'chainrings': list(self.profile.chainrings), 'cogs': list(self.profile.cassette)}
