@@ -56,19 +56,22 @@ class KettlerUSB(EventEmitter):
         # Power control
         self.write_power = False
         self.power = -1
-        
+        self._restoring = False
+
         # Debug timing
         self.last_time = None
         
     def direct_write(self, data):
-        """Write command to serial port"""
+        """Write command to serial port. Return True if the write succeeded."""
         if DEBUG:
             logger.info(f'[KettlerUSB] write: {data}')
         try:
             if self.port and self.port.is_open:
                 self.port.write((data + EOL).encode('ascii'))
+                return True
         except Exception as e:
             logger.error(f'[KettlerUSB] Write error: {e}')
+        return False
             
     def read_and_dispatch(self, data):
         """
@@ -229,6 +232,10 @@ class KettlerUSB(EventEmitter):
         for msg in self.init_messages:
             self.direct_write(msg)
             time.sleep(0.15)
+        # RS above cleared the trainer's target power: send the last one again
+        if self.power >= 0:
+            self.write_power = True
+            self._restoring = True
             
     def _start_polling(self):
         """Start polling thread for bike state"""
@@ -243,8 +250,12 @@ class KettlerUSB(EventEmitter):
         while self.running and self.port and self.port.is_open:
             try:
                 if self.write_power:
-                    self.direct_write(f"PW{self.power}")
-                    self.write_power = False
+                    power = self.power
+                    if self.direct_write(f"PW{power}"):
+                        self.write_power = False
+                        if self._restoring:
+                            self._restoring = False
+                            logger.info(f'[KettlerUSB] Restored target power {power}')
                 else:
                     self.direct_write("ST")
                 time.sleep(2)
